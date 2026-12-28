@@ -5,6 +5,9 @@ if os.name=='nt':
     except OSError:pass
 import moderngl as gl
 from animation import *
+from deck import deck
+from incline import rims
+from orbits import camera as orbit_view
 from material import build
 from PIL import Image
 FULL="""#version 430
@@ -33,12 +36,15 @@ class Studio:
             p=c.program(vertex_shader=FULL,fragment_shader='#version 430\n'+read('common.glsl')+source)
             setv(p,'noiseMap',1);setv(p,'frameMap',2)
             return p,c.vertex_array(p,[])
-        self.bg=fullscreen(read('orrery.glsl')+read('world.glsl'))
+        self.bg=fullscreen(read('orrery.glsl')+read('cards.glsl')+read('world.glsl'))
         self.post=fullscreen(read('finish.glsl'))
         self.buf=c.buffer(reserve=6000000,dynamic=True)
         self.spr=p=c.program(vertex_shader=read('sprite.vert'),fragment_shader=read('sprite.frag'))
         self.items=c.vertex_array(p,[(self.buf,'4f 4f 4f 4f /i','frame','spec','tint','rect')])
         p['atlas']=0
+        p['panel']=3
+        self.panel=c.texture((w,h),4,dtype='f1')
+        self.panel_fbo=c.framebuffer([self.panel])
         for j,tex in enumerate([self.letters,self.noise,self.layer]):tex.use(j)
         c.blend_func=gl.ONE,gl.ONE_MINUS_SRC_ALPHA
     def draw(self,n):
@@ -47,13 +53,32 @@ class Studio:
         tick=light(f)
         objs=Symbols(f,self.glyphs,cfg)
         data=objs.generate()
-        motion=tuple(grid_velocity(f))
+        motion=(0.,0.,0.,0.)
+        if 1299<=f<1384:
+            angle,circles=rims(f)
+            setv(self.bg[0],"bank",angle)
+            self.bg[0]["rims"].write(circles.tobytes())
+        if 1552<=f<1670:setv(self.bg[0],"ground",tuple(orbit_view(f)))
+        if 2320<=f<2442:self.bg[0]['deckData'].write(deck(f))
         for pg,_ in [self.bg,self.post]:
             for k,v in dict(size=(self.w,self.h),gridMotion=motion,F=f,meanColor=tuple(tick[:3]),baseColor=tuple(tick[3:6]),
                 focus=tuple(tick[6:]),roll=float(sample(BALL,f-80)[0]),bloom=cfg['bloom']*self.bloom,
                 grade=(cfg['red'],cfg['green'],cfg['blue']),control=(cfg['radius'],cfg['angle']*pi/180),
                 cam1=tuple(objs.cam[:4]),cam2=tuple(objs.cam[4:8]),cam3=tuple(objs.cam[8:])).items():
                 setv(pg,k,v)
+        if 2267<=f<2298:
+            # Render the moving text and comets once, then project them into all nine cells.
+            self.letters.use(3)
+            self.panel_fbo.use()
+            self.panel_fbo.clear(.094,.064,.108,1.)
+            c.enable(gl.BLEND)
+            for seq in (particles(2260+(f-2266)*.08),Symbols(f,self.glyphs,cfg).panel_graphics()):
+                if len(seq):
+                    self.buf.write(seq)
+                    self.items.render(gl.TRIANGLE_STRIP,vertices=4,instances=len(seq))
+            c.disable(gl.BLEND)
+            self.panel.build_mipmaps()
+        self.panel.use(3)
         self.scene.use()
         self.bg[1].render(vertices=3)
         c.enable(gl.BLEND)

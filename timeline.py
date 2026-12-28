@@ -9,7 +9,7 @@ def read_fragments():
         raise ValueError('Check the spelling and character set in words.csv')
     return sorted(rows)
 def valid_word(word):
-    return 1<=len(word)<=32 and all(c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÜÖ!?. ' for c in word)
+    return 1<=len(word)<=32 and all(c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÜÖ!?., ' for c in word)
 FRAGMENTS=read_fragments()
 def current_fragment(n):
     return max((i for i,(start,_) in enumerate(FRAGMENTS) if start*2<=n),default=0)

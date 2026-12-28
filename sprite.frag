@@ -1,5 +1,6 @@
 #version 430
-in vec2 local;
+in vec2 local,screenP;
+uniform sampler2D panel;
 flat in vec4 S,C,R;
 flat in vec2 dim;
 uniform sampler2D atlas;
@@ -17,6 +18,20 @@ float star(vec2 p){
     vec2 edge=.54*vec2(.587785252,.809016994)-vec2(0.,.971);
     vec2 q=p-edge*clamp(dot(p,edge)/dot(edge,edge),0.,1.);
     return length(q)*sign(p.y*edge.x-p.x*edge.y);
+}
+vec2 unwind(vec2 p,float a){
+    return mat2(cos(a),-sin(a),sin(a),cos(a))*p;
+}
+float faceMask(vec2 p,float scale,float w){
+    // The tick and arc are separate paths, with round caps in the dial plane.
+    vec2 z=abs(p)/scale;
+    z=vec2(max(z.x,z.y),min(z.x,z.y));
+    float tick=length(vec2(max(0.,abs(z.x-1.067)-.135),z.y))-.068;
+    vec2 d=abs(unwind(p,.00733))/scale;
+    d=vec2(max(d.x,d.y),min(d.x,d.y));
+    vec2 cap=vec2(.9245,.3812);
+    float arc=(d.y*cap.x<d.x*cap.y?length(d-cap):abs(length(d)-1.))-.056;
+    return 1.-smoothstep(-w,w,min(arc,tick));
 }
 void main(){
     int k=int(S.y+.5);
@@ -39,7 +54,16 @@ void main(){
         if(v>.0)a*=1.-smoothstep(.18,.28,abs(fract((q.x+q.y)*v)-.5));
     }
     else if(k==5)a=aa(abs(r-(.99-u*.5))-u*.5);
-    else if(k==6)a=texture(atlas,R.xy+R.zw*(q*.5+.5)).r;
+    else if(k==6){
+        if(u!=0.){
+            if(u*dot(screenP,vec2(-sin(v),cos(v)))<-.016)discard;
+            q.y*=u;
+        }
+        a=texture(atlas,R.xy+R.zw*(q*.5+.5)).r;
+    }
+    else if(k==17){
+        col=texture(panel,.5+q*vec2(.28125,.5)).rgb;
+    }
     else if(k==7){
         a=exp(-r*r*5.2);
         outputColor=vec4(a*col*C.a,0.);return;
@@ -74,10 +98,60 @@ void main(){
         outputColor=vec4(col*w*C.a,0.);return;
     }else if(k==13){a=.72*aa(r-.87)+.28*exp(-r*r*3.);}
     else if(k==14){a=aa(max(abs(q.x),abs(q.y))-.988);}
+    else if(k==21){
+        vec2 b=abs(q);
+        float edge=max(b.y,dot(b,vec2(.8660254,.5)))-.855;
+        float d=dot(q,vec2(cos(v),sin(v)));
+        float hatch=(abs(fract(d/R.y+.5)-.5)-.5*u)*R.y;
+        a=aa(edge)*max(aa(-edge-R.x),u>.001?aa(hatch):0.);
+    }else if(k==22){
+        float h=atan(q.y,q.x);
+        float brk=smoothstep(-.08,.08,cos(h*6.+u));
+        a=aa(r-.943-.019*brk);
+        col=mix(vec3(.999,.926,.559),col,aa(.899-.033*brk-r));
+    }
+    else if(k==20){
+        vec2 pt=local*1.09;
+        a=0.;
+        for(int i=-1;i<=1;i+=2){
+            vec2 b=pt/(1.+float(i)*u);
+            if(max(abs(b.x),abs(b.y))<=1.)
+                a+=.5*texture(atlas,R.xy+R.zw*(.5*b+.5)).r;
+        }
+    }
+    else if(k==18){
+        vec2 pos=q*1.42;
+        float w=max(.0001,.71*length(fwidth(pos)));
+        a=0.;
+        int count=v>.006?13:1;
+        for(int i=0;i<count;i++){
+            float t=(float(i)+.5)/float(count)-.5;
+            vec2 pt=unwind(pos,u+v*t);
+            if(R.x>.0001){
+                a+=.52*faceMask(pt,1.-R.x,w)+.48*faceMask(pt,1.+R.x,w);
+            }else a+=faceMask(pt,1.,w);
+        }
+        a/=float(count);
+    }else if(k==19){
+        vec2 pos=q*1.76;
+        float width=max(.001,.63*length(fwidth(pos)));
+        int count=v>.001||R.x>0.?17:1;
+        a=0.;
+        for(int i=0;i<count;i++){
+            float t=(float(i)+.5)/float(count)-.5;
+            vec2 b=unwind(pos-vec2(R.x*t*11.5,0.),u+t*v);
+            b.x=abs(b.x);
+            float d=min(max(b.x-.182,abs(b.y)-.969),
+                        max(max(abs(b.y+.775-b.x)-.23,b.x-.85),-.97-b.y));
+            a+=1.-smoothstep(-width,width,d);
+        }
+        a/=float(count);
+        a*=mix(.88,.19,smoothstep(.46,.84,abs(screenP.x)));
+    }
     else if(k==15){
-        float d=abs(r-.947)-.041;
+        float d=abs(r-.907)-.036;
         float h=abs(mod(atan(q.y,q.x)+.785398,1.570796)-.785398);
-        a=max(aa(d)*smoothstep(.31,.35,h),aa(bar(vec2(max(abs(q.x),abs(q.y)),min(abs(q.x),abs(q.y))),vec2(.735,0.),vec2(.986,0.))-.035));
+        a=max(aa(d)*smoothstep(.31,.35,h),aa(bar(vec2(max(abs(q.x),abs(q.y)),min(abs(q.x),abs(q.y))),vec2(.789,0.),vec2(.967,0.))-.043));
     }
     outputColor=vec4(col*a*C.a,a*C.a);
 }

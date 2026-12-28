@@ -120,7 +120,7 @@ class Editor:
         self.report('下一次预览将播放声音' if self.sound else '下一次预览将静音，导出仍带原音')
     def edit_word(self):
         if self.isplaying:self.toggle()
-        if not 3466<=self.f<4532:
+        if not 3466<=self.f<4548:
             self.seek(3468)
             self.report('已跳至燃烧的文字    ·    可逐帧定位后再次点击「改词」')
             return
